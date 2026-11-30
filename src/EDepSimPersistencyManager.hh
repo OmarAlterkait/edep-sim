@@ -243,12 +243,6 @@ public:
     void SetStepTruth(bool val) {fStepTruth = val;}
     bool GetStepTruth() const {return fStepTruth;}
 
-    /// The definition of the step groups in the step file.
-    void SetGroupSize(int n) {fGroupSize = n;}
-    int GetGroupSize() const {return fGroupSize;}
-    void SetGroupGap(double gap) {fGroupGap = gap;}
-    double GetGroupGap() const {return fGroupGap;}
-
 protected:
     /// Set the output filename.  This can be used by the derived classes to
     /// inform the base class of the output file name.
@@ -279,8 +273,6 @@ protected:
     /// A switch to write the step and mctruth files instead of the older
     /// HDF5 layout.
     bool fStepTruth;
-    int fGroupSize;
-    double fGroupGap;
 
     /// A switch to save the ROOT file output
     bool fROOTOutput;

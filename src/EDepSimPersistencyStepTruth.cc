@@ -1,13 +1,13 @@
 //
 // The step and mctruth files: the HDF5 output with one group per event.
 //
-// step     what a detector simulation reads: the Geant4 steps and their groups.
+// step     what a detector simulation reads: the Geant4 steps.
 // mctruth  everything else edep-sim has: per-step truth (same rows as step),
 //          particles, trajectory points, primaries, vertices.
 //
-// Positions are cell indices k on a fixed grid, stored as row to row
-// differences; a position is (k + cell_offset)*scale_factor.  Group run lengths
-// are computed from these stored positions, so a reader gets the same groups.
+// Step positions are float32.  The mctruth step start and stop are cell indices
+// k on a fixed grid, stored as row to row differences; a position is
+// (k + cell_offset)*scale_factor.
 //
 #include "EDepSimPersistencyManager.hh"
 #include "EDepSimTrajectory.hh"
@@ -237,8 +237,6 @@ void EDepSim::PersistencyManager::OpenStepTruth() {
     for (H5DLP::EventFile* f : {&fStepFile, &fTruthFile}) {
         f->SchemaAttr("geant4_version", G4Version);
         f->SchemaAttr("units", "mm, ns, MeV, MeV/c, rad");
-        f->SchemaAttr("group_size", fGroupSize);
-        f->SchemaAttr("group_gap_mm", fGroupGap/mm);
         f->SchemaAttr("length_threshold_mm", GetLengthThreshold()/mm);
         f->SchemaAttr("gamma_threshold_MeV", GetGammaThreshold()/MeV);
         f->SchemaAttr("neutron_threshold_MeV", GetNeutronThreshold()/MeV);
@@ -301,34 +299,21 @@ bool EDepSim::PersistencyManager::WriteStepTruth(const G4Event* event) {
         }
     }
 
-    std::vector<int> cell, startCell, stopCell, trackId;
-    std::vector<float> t, de, dx, theta, phi, p;
+    std::vector<int> startCell, stopCell, trackId;
+    std::vector<float> pos, t, de, dx, theta, phi, p;
     std::vector<float> startT, stopT, stopTheta, stopPhi, stopP, secondary;
     std::vector<short> procStart, procStop, subStart, subStop;
     std::vector<signed char> statStart, statStop;
-    std::vector<unsigned short> runs;
-    double prev[3] = {0, 0, 0};
     for (size_t track = 0; track < bucket.size(); ++track) {
-        bool first = true;
         for (EDepSim::HitSegment* hit : bucket[track]) {
             const G4LorentzVector& a = hit->GetStart();
             const G4LorentzVector& b = hit->GetStop();
-            // float first: the same value as in the older layout
             G4LorentzVector mid = a + (b - a)/2.;
-            float x[3] = {(float) mid.x(), (float) mid.y(), (float) mid.z()};
-            double now[3], d2 = 0;
             for (int k = 0; k < 3; ++k) {
-                cell.push_back(Cell(x[k]));
+                pos.push_back(mid.vect()[k]);
                 startCell.push_back(Cell(a.vect()[k]));
                 stopCell.push_back(Cell(b.vect()[k]));
-                now[k] = (cell.back() + kCellOffset)*kGrid;
-                d2 += (now[k] - prev[k])*(now[k] - prev[k]);
-                prev[k] = now[k];
             }
-            if (first || std::sqrt(d2) > fGroupGap || runs.back() >= fGroupSize)
-                runs.push_back(0);
-            ++runs.back();
-            first = false;
             trackId.push_back(track);
             t.push_back(mid.t());
             de.push_back(hit->GetContributions()[0]);
@@ -355,7 +340,7 @@ bool EDepSim::PersistencyManager::WriteStepTruth(const G4Event* event) {
     // ------------------------------------------------------------- step
     H5DLP::EventFile& S = fStepFile;
     S.BeginEntry();
-    WriteCells(S, "positions", cell, "middle of the step");
+    WriteColumn(S, "positions", pos, "mm", "middle of the step (x,y,z)", 3);
     WriteColumn(S, "t", t, "ns", "time at the middle of the step");
     WriteColumn(S, "de", de, "MeV", "energy deposit");
     WriteHalf(S, "dx", dx, "mm", "step length; 0 for neutral steps stored as a point");
@@ -363,13 +348,6 @@ bool EDepSim::PersistencyManager::WriteStepTruth(const G4Event* event) {
     WriteHalf(S, "phi", phi, "rad", "direction at the start of the step");
     WriteColumn(S, "p", p, "MeV/c", "momentum at the start of the step");
     WriteColumn(S, "track_id", trackId, "", "row of the particle table in mctruth");
-    H5DLP::EventFile::NumAttrs ga;
-    ga.push_back(std::make_pair("id_base", 1.));
-    ga.push_back(std::make_pair("group_size", (double) fGroupSize));
-    ga.push_back(std::make_pair("gap_threshold_mm", fGroupGap/mm));
-    WriteColumn(S, "group_run_lengths", runs, "steps",
-                "group k (1 = first) is this many consecutive rows: up to group_size steps "
-                "of one track, not more than gap_threshold_mm apart", 0, ga);
     S.EndEntry(header);
 
     // ------------------------------------------------------------- mctruth

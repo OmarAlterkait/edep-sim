@@ -77,7 +77,7 @@ namespace H5DLP {
 
     void EventFile::EndEntry(const H5DLP::Event& header) {
         Attr(_entry, "run_id", (double) header.run_id);
-        Attr(_entry, "event_id", (double) header.event_id);
+        Attr(_entry, "g4_event_id", (double) header.event_id);
         H5Gclose(_entry);
         _entry = 0;
         _event->Set(header);

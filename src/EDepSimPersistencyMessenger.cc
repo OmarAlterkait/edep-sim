@@ -123,15 +123,6 @@ EDepSim::PersistencyMessenger::PersistencyMessenger(
                                "  (NAME.h5 -> NAME_step.h5 and NAME_mctruth.h5).");
     fStepTruthCMD->SetParameterName("Store", false);
     fStepTruthCMD->SetDefaultValue("true");
-
-    fGroupSizeCMD = new G4UIcmdWithAnInteger("/edep/db/set/groupSize", this);
-    fGroupSizeCMD->SetGuidance("Consecutive steps of one track per group (step file).");
-    fGroupSizeCMD->SetParameterName("steps", false);
-
-    fGroupGapCMD = new G4UIcmdWithADoubleAndUnit("/edep/db/set/groupGap", this);
-    fGroupGapCMD->SetGuidance("A larger distance between consecutive steps starts a new group.");
-    fGroupGapCMD->SetParameterName("length", false, false);
-    fGroupGapCMD->SetUnitCategory("Length");
 }
 
 EDepSim::PersistencyMessenger::~PersistencyMessenger() {
@@ -151,8 +142,6 @@ EDepSim::PersistencyMessenger::~PersistencyMessenger() {
     delete fROOTOutputCMD;
     delete fHDF5OutputCMD;
     delete fStepTruthCMD;
-    delete fGroupSizeCMD;
-    delete fGroupGapCMD;
 }
 
 
@@ -216,12 +205,6 @@ void EDepSim::PersistencyMessenger::SetNewValue(G4UIcommand* command,
     else if (command == fStepTruthCMD) {
         fPersistencyManager->SetStepTruth(fStepTruthCMD->GetNewBoolValue(newValue));
     }
-    else if (command == fGroupSizeCMD) {
-        fPersistencyManager->SetGroupSize(fGroupSizeCMD->GetNewIntValue(newValue));
-    }
-    else if (command == fGroupGapCMD) {
-        fPersistencyManager->SetGroupGap(fGroupGapCMD->GetNewDoubleValue(newValue));
-    }
     else {
         G4cerr << "EDepSim::PersistencyMessenger::SetNewValue "
                << "Unknown command: " << command->GetCommandName()
@@ -274,12 +257,6 @@ G4String EDepSim::PersistencyMessenger::GetCurrentValue(G4UIcommand * command) {
     }
     else if (command == fStepTruthCMD) {
         currentValue = fStepTruthCMD->ConvertToString(fPersistencyManager->GetStepTruth());
-    }
-    else if (command == fGroupSizeCMD) {
-        currentValue = fGroupSizeCMD->ConvertToString(fPersistencyManager->GetGroupSize());
-    }
-    else if (command == fGroupGapCMD) {
-        currentValue = fGroupGapCMD->ConvertToString(fPersistencyManager->GetGroupGap());
     }
     else {
         G4cerr << "EDepSim::PersistencyMessenger::GetCurrentValue "

@@ -49,7 +49,7 @@ EDepSim::PersistencyManager::PersistencyManager()
       fGammaThreshold(5*MeV), fNeutronThreshold(50*MeV),
       fTrajectoryPointAccuracy(1.*mm), fTrajectoryPointDeposit(0*MeV),
       fSaveAllPrimaryTrajectories(true),
-      fStepTruth(false), fGroupSize(5), fGroupGap(3.*mm),
+      fStepTruth(false),
       fROOTOutput(false), fHDF5Output(false),
       fMergeHitSegments(false){
     fPersistencyMessenger = new EDepSim::PersistencyMessenger(this);
