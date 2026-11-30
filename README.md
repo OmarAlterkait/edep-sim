@@ -231,8 +231,20 @@ each deposit, in the same row order). An event is one group `entry_NNNNNN`.
 
 Each entry has attributes `run_id` and `g4_event_id` (the Geant4 run and event ids).
 
-Large arrays are written with the blosc HDF5 filter if HDF5 finds it
-(`HDF5_PLUGIN_PATH`), else with deflate.
+Large arrays are written with blosc-zstd (level 4, byte shuffle), the small
+tables with deflate. Blosc is an HDF5 filter plugin (id 32001), not part of HDF5.
+edep-sim looks for it first in `<install>/lib/hdf5/plugin`, then in
+`HDF5_PLUGIN_PATH`, and stops with an error if it finds none, rather than write
+another codec. After `make install`:
+
+    scripts/install-h5blosc.sh <install prefix>     # libh5blosc.so from the hdf5plugin wheel
+
+The installation then carries its plugin into any container it is mounted in.
+
+Reading the files: in Python `pip install hdf5plugin` and `import hdf5plugin`
+before opening them; other HDF5 tools (h5dump, C/C++, Julia, MATLAB) need
+`HDF5_PLUGIN_PATH` set to a folder with the plugin, e.g.
+`python3 -c "import hdf5plugin; print(hdf5plugin.PLUGIN_PATH)"`.
 
 #### Using the edepsim_io library
 

@@ -12,9 +12,10 @@ namespace H5DLP {
     /// (entry_NNNNNN) holding plain fixed-type datasets, plus the event table
     /// event/geant4 of the older layout (used to identify the events).
     ///
-    /// Datasets are one chunk each, compressed with blosc-zstd when the HDF5
-    /// filter plugin 32001 can be loaded (HDF5_PLUGIN_PATH), otherwise with
-    /// shuffle + deflate.
+    /// Datasets are one chunk each, compressed with blosc-zstd (HDF5 filter
+    /// plugin 32001, looked up first in <install>/lib/hdf5/plugin, then
+    /// HDF5_PLUGIN_PATH); Open() fails if it is missing. Small tables written
+    /// with plugin=false use shuffle + deflate.
     class EventFile {
     public:
         typedef std::vector<std::pair<std::string, double> > NumAttrs;
