@@ -69,17 +69,16 @@ namespace H5DLP {
     }
 
     void EventFile::Open(const std::string& fname, const std::string& role) {
-        _file = H5Fcreate(fname.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
-        if (_file < 0) { _file = 0; throw std::runtime_error("cannot create " + fname); }
-        _num_events = 0;
         _blosc = BloscAvailable();
         if (!_blosc) {
-            H5Fclose(_file); _file = 0;
             throw std::runtime_error(
                 "H5DLP::EventFile: the blosc HDF5 filter (id 32001) is not available for " + fname +
                 ". Put libh5blosc.so in <install>/lib/hdf5/plugin (scripts/install-h5blosc.sh)"
                 " or set HDF5_PLUGIN_PATH; output is not written with another codec.");
         }
+        _file = H5Fcreate(fname.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+        if (_file < 0) { _file = 0; throw std::runtime_error("cannot create " + fname); }
+        _num_events = 0;
         hid_t s = H5Gcreate2(_file, "schema", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         Check(s, "schema");
         Attr(s, "role", role);

@@ -6,8 +6,8 @@
 set -euo pipefail
 PREFIX=$1; WHEEL=${2:-}; VERSION=5.1.0
 DEST=$PREFIX/lib/hdf5/plugin
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 if [ -z "$WHEEL" ]; then
+    TMP=$(mktemp -d -p "${TMPDIR:-/tmp}" 2>/dev/null || mktemp -d -p /tmp); trap 'rm -rf "$TMP"' EXIT
     python3 -m pip download --no-deps --only-binary=:all: --platform manylinux2014_x86_64 \
         --python-version 3.11 -d "$TMP" "hdf5plugin==$VERSION" >/dev/null
     WHEEL=$(ls "$TMP"/hdf5plugin-*.whl)
