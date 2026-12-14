@@ -224,10 +224,21 @@ ns^2^ mm^-5^.
 
 #### Step and mctruth files (HDF5)
 
-With HDF5 output, `/edep/db/set/stepTruth true` writes two files instead of one:
-`NAME_step.h5` (energy deposits and track id) and `NAME_mctruth.h5` (the
-rest: particles, primaries, vertices, trajectory points, and what else is known about
-each deposit, in the same row order). An event is one group `entry_NNNNNN`.
+With HDF5 output, `/edep/db/set/stepTruth true` writes two files instead of one
+(schema attribute `format_version` 4). An event is one group `entry_NNNNNN`.
+
+- `NAME_step.h5`: what a detector simulation reads, the energy deposits
+  (`positions`, `t`, `de`, `dx`, `theta`, `phi`), with no particle identity.
+  The rows are in position order: by the Morton code of the 0.01 mm cell of the
+  float32 position (offset 2^20 cells, 21 bits per axis, x in the lowest bit),
+  then by x, y, z, t and de (schema attribute `step_order`). Neither the columns
+  nor the row order say which particle made a step.
+- `NAME_mctruth.h5`: everything else, the truth: particles, primaries,
+  vertices, trajectory points, and per step (`steps/`, in Geant4 order: track
+  by track, each track's steps in order) what else is known about it, including
+  `steps/track_id` (its row in the particle table), `steps/p` (momentum at the
+  start of the step) and `steps/step_row` (its row in the step file). So
+  `step[steps/step_row]` is the step file in Geant4 order.
 
 Each entry has attributes `run_id` and `g4_event_id` (the Geant4 run and event ids).
 
