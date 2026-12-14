@@ -82,7 +82,7 @@ namespace H5DLP {
         hid_t s = H5Gcreate2(_file, "schema", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
         Check(s, "schema");
         Attr(s, "role", role);
-        Attr(s, "format_version", 3.0);
+        Attr(s, "format_version", 4.0);
         Attr(s, "compression", std::string("blosc zstd level 4, byte shuffle "
                                            "(small tables: deflate level 4, shuffle)"));
         H5Gclose(s);

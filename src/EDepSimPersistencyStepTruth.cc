@@ -1,9 +1,13 @@
 //
 // The step and mctruth files: the HDF5 output with one group per event.
 //
-// step     what a detector simulation reads: the Geant4 steps.
-// mctruth  everything else edep-sim has: per-step truth (same rows as step),
-//          particles, trajectory points, primaries, vertices.
+// step     what a detector simulation reads: the Geant4 steps, rows in
+//          position order (StepOrder), with no particle identity, so that
+//          neither the columns nor the row order say which particle made a step.
+// mctruth  everything else edep-sim has: per-step truth in Geant4 order (track
+//          by track), with each step's particle (steps/track_id), momentum
+//          (steps/p) and row in the step file (steps/step_row); particles,
+//          trajectory points, primaries, vertices.
 //
 // Step positions are float32.  The mctruth step start and stop are cell indices
 // k on a fixed grid, stored as row to row differences; a position is
@@ -26,9 +30,12 @@
 #include <G4TrajectoryContainer.hh>
 #include <G4Version.hh>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
+#include <numeric>
 
 namespace {
     const double kGrid = 0.01*mm;
@@ -159,6 +166,56 @@ namespace {
         return d;
     }
 
+    /// The 21 low bits of v spread to every third bit.
+    std::uint64_t Spread3(std::uint64_t v) {
+        v &= 0x1fffffULL;
+        v = (v | (v << 32)) & 0x1f00000000ffffULL;
+        v = (v | (v << 16)) & 0x1f0000ff0000ffULL;
+        v = (v | (v << 8)) & 0x100f00f00f00f00fULL;
+        v = (v | (v << 4)) & 0x10c30c30c30c30c3ULL;
+        v = (v | (v << 2)) & 0x1249249249249249ULL;
+        return v;
+    }
+
+    /// The step-file order of the steps: by the Morton code of the cell (the
+    /// mctruth grid, kGrid) holding the stored float32 position, offset by 2^20
+    /// cells and clamped to 21 bits per axis (x in the lowest bit), then by x,
+    /// y, z, t, de, then by Geant4 row (exact ties only).  It depends on the
+    /// stored values alone, so it can be recomputed from a step file.
+    std::vector<size_t> StepOrder(const std::vector<float>& pos,
+                                  const std::vector<float>& t,
+                                  const std::vector<float>& de) {
+        const size_t n = t.size();
+        std::vector<std::uint64_t> code(n, 0);
+        for (size_t i = 0; i < n; ++i) {
+            for (int k = 0; k < 3; ++k) {
+                double c = std::floor((double) pos[3*i+k] / kGrid) + 1048576.0;
+                c = std::min(std::max(c, 0.0), 2097151.0);
+                code[i] |= Spread3((std::uint64_t) c) << k;
+            }
+        }
+        std::vector<size_t> order(n);
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            if (code[a] != code[b]) return code[a] < code[b];
+            for (int k = 0; k < 3; ++k)
+                if (pos[3*a+k] != pos[3*b+k]) return pos[3*a+k] < pos[3*b+k];
+            if (t[a] != t[b]) return t[a] < t[b];
+            if (de[a] != de[b]) return de[a] < de[b];
+            return a < b;
+        });
+        return order;
+    }
+
+    template <class T>
+    std::vector<T> Gather(const std::vector<T>& v, const std::vector<size_t>& order,
+                          size_t ncol = 1) {
+        std::vector<T> out(v.size());
+        for (size_t j = 0; j < order.size(); ++j)
+            for (size_t c = 0; c < ncol; ++c) out[ncol*j+c] = v[ncol*order[j]+c];
+        return out;
+    }
+
     template <class T> struct H5Type;
     template <> struct H5Type<float> { static hid_t Id() { return H5T_NATIVE_FLOAT; } };
     template <> struct H5Type<int> { static hid_t Id() { return H5T_NATIVE_INT; } };
@@ -244,6 +301,9 @@ void EDepSim::PersistencyManager::OpenStepTruth() {
         f->SchemaAttr("trajectory_deposit_MeV", GetTrajectoryPointDeposit()/MeV);
         f->SchemaAttr("save_all_primary_trajectories", GetSaveAllPrimaryTrajectories());
     }
+    fStepFile.SchemaAttr("step_order", "position: Morton code of the 0.01 mm cell of the "
+                         "float32 position (offset 2^20 cells, 21 bits per axis, x lowest), "
+                         "then x, y, z, t, de; mctruth steps/step_row maps Geant4 order to it");
 }
 
 void EDepSim::PersistencyManager::CloseStepTruth() {
@@ -338,16 +398,21 @@ bool EDepSim::PersistencyManager::WriteStepTruth(const G4Event* event) {
     header.num_steps = trackId.size();
 
     // ------------------------------------------------------------- step
+    // Rows in position order (StepOrder); mctruth keeps Geant4 order and
+    // steps/step_row links the two.
+    const std::vector<size_t> order = StepOrder(pos, t, de);
+    std::vector<int> stepRow(order.size());
+    for (size_t j = 0; j < order.size(); ++j) stepRow[order[j]] = (int) j;
     H5DLP::EventFile& S = fStepFile;
     S.BeginEntry();
-    WriteColumn(S, "positions", pos, "mm", "middle of the step (x,y,z)", 3);
-    WriteColumn(S, "t", t, "ns", "time at the middle of the step");
-    WriteColumn(S, "de", de, "MeV", "energy deposit");
-    WriteHalf(S, "dx", dx, "mm", "step length; 0 for neutral steps stored as a point");
-    WriteHalf(S, "theta", theta, "rad", "direction at the start of the step, from the z axis");
-    WriteHalf(S, "phi", phi, "rad", "direction at the start of the step");
-    WriteColumn(S, "p", p, "MeV/c", "momentum at the start of the step");
-    WriteColumn(S, "track_id", trackId, "", "row of the particle table in mctruth");
+    WriteColumn(S, "positions", Gather(pos, order, 3), "mm", "middle of the step (x,y,z)", 3);
+    WriteColumn(S, "t", Gather(t, order), "ns", "time at the middle of the step");
+    WriteColumn(S, "de", Gather(de, order), "MeV", "energy deposit");
+    WriteHalf(S, "dx", Gather(dx, order), "mm",
+              "step length; 0 for neutral steps stored as a point");
+    WriteHalf(S, "theta", Gather(theta, order), "rad",
+              "direction at the start of the step, from the z axis");
+    WriteHalf(S, "phi", Gather(phi, order), "rad", "direction at the start of the step");
     S.EndEntry(header);
 
     // ------------------------------------------------------------- mctruth
@@ -374,6 +439,10 @@ bool EDepSim::PersistencyManager::WriteStepTruth(const G4Event* event) {
     WriteColumn(M, "steps/subproc_stop", subStop, "", "process sub type, -1 none");
     WriteColumn(M, "steps/start_status", statStart, "", "G4StepStatus at the start");
     WriteColumn(M, "steps/stop_status", statStop, "", "G4StepStatus at the stop");
+    WriteColumn(M, "steps/track_id", trackId, "", "row of the particle table");
+    WriteColumn(M, "steps/p", p, "MeV/c", "momentum at the start of the step");
+    WriteColumn(M, "steps/step_row", stepRow, "",
+                "row of this step in the step file (the step file is in position order)");
 
     // Particles and their selected trajectory points.
     std::vector<ParticleRow> rows(part.Size());
